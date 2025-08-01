@@ -28,7 +28,7 @@ public abstract class DataLoader<TId, TEntity>
     public Task<TEntity> Load(TId id)
     {
         lock (_batchTaskLock)
-            _batchTask ??= Task.Run(Trigger);
+            _batchTask ??= Trigger();
 
         return _cache.GetOrAdd(id, async _ =>
         {
@@ -39,6 +39,7 @@ public abstract class DataLoader<TId, TEntity>
 
     private async Task Trigger()
     {
+        await Task.Yield();
         var batch = await LoadBatch([.. _cache.Keys]);
         _batchLoad.SetResult(batch);
     }
