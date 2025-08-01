@@ -7,7 +7,6 @@ var task1 = FetchSomethingWithDataLoader("foo"); // intentional duplicate, to te
 var task2 = FetchSomethingWithDataLoader("bar");
 var task3 = FetchSomethingWithDataLoader("buzz");
 
-await dataLoader.Trigger();
 await Task.WhenAll(task0, task1, task2, task3);
 
 Console.WriteLine("ALL DONE!");
@@ -24,8 +23,13 @@ public abstract class DataLoader<TId, TEntity>
 {
     private readonly TaskCompletionSource<IReadOnlyDictionary<TId, TEntity>> _batchLoad = new();
     private readonly ConcurrentDictionary<TId, Task<TEntity>> _cache = [];
+    private Lock _batchTaskLock = new();
+    public Task? _batchTask;
     public Task<TEntity> Load(TId id)
     {
+        lock (_batchTaskLock)
+            _batchTask ??= Task.Run(Trigger);
+
         return _cache.GetOrAdd(id, async _ =>
         {
             var batch = await _batchLoad.Task;
@@ -33,7 +37,7 @@ public abstract class DataLoader<TId, TEntity>
         });
     }
 
-    public async Task Trigger()
+    private async Task Trigger()
     {
         var batch = await LoadBatch([.. _cache.Keys]);
         _batchLoad.SetResult(batch);
